@@ -1,0 +1,499 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Hardened Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidUsername(u) {
+      return u is string && u.size() >= 2 && u.size() <= 60 && u.matches('^[a-zA-Z0-9._\\-]+$');
+    }
+
+    function isValidMonthKey(key) {
+      return key is string && key.size() == 7 && key.matches('^[0-9]{4}-[0-9]{2}$');
+    }
+
+    function isValidDateStr(d) {
+      return d is string && d.size() == 10 && d.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function hasUserRecord() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function currentUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isGeneralManager() {
+      return hasUserRecord()
+        && currentUserData().active == true
+        && currentUserData().role == 'general_manager';
+    }
+
+    function isAccountant() {
+      return hasUserRecord()
+        && currentUserData().active == true
+        && currentUserData().role == 'accountant';
+    }
+
+    function isAuthorizedMember() {
+      return isGeneralManager() || isAccountant();
+    }
+
+    function isPositiveAmount(val) {
+      return (val is int || val is float) && val > 0 && val <= 1000000000;
+    }
+
+    function isNonNegativeAmount(val) {
+      return (val is int || val is float) && val >= 0 && val <= 1000000000;
+    }
+
+    function isAnyNumber(val) {
+      return (val is int || val is float) && val >= -1000000000 && val <= 1000000000;
+    }
+
+    // --- Entity Validation Blueprints ---
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'username', 'email', 'displayName', 'role', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'username', 'email', 'displayName', 'role', 'active', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && isValidUsername(data.username)
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 160
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.role in ['general_manager', 'accountant']
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBootstrapLock(data) {
+      return data.keys().hasAll(['companyId', 'adminUid', 'locked', 'createdAt'])
+        && data.keys().hasOnly(['companyId', 'adminUid', 'locked', 'createdAt'])
+        && data.companyId == 'abontula_enterprise'
+        && isValidId(data.adminUid)
+        && data.locked == true
+        && data.createdAt is timestamp;
+    }
+
+    function isValidRevenueStream(streamId) {
+      return streamId in [
+        'mtn_teller_daily_commissions',
+        'mtn_momo_cash_in_commissions',
+        'mtn_momo_cash_out_commissions',
+        'telecel_super_agent_commissions',
+        'telecel_agent_commissions',
+        'telecel_teller_daily_commissions',
+        'airtime_commissions',
+        'ghana_pay_commissions',
+        'fidelity_commissions',
+        'access_commissions',
+        'absa_commissions',
+        'ecobank_commissions',
+        'sim_registration_commissions',
+        'sim_replacement_commissions',
+        'sim_sales_revenue',
+        'boutique_sales_profit'
+      ];
+    }
+
+    function isValidRevenueEntry(data) {
+      return data.keys().hasAll(['companyId', 'date', 'monthKey', 'streamId', 'streamGroup', 'amount', 'reference', 'createdBy', 'createdByName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['companyId', 'date', 'monthKey', 'streamId', 'streamGroup', 'amount', 'reference', 'createdBy', 'createdByName', 'createdAt', 'updatedAt'])
+        && data.companyId == 'abontula_enterprise'
+        && isValidDateStr(data.date)
+        && isValidMonthKey(data.monthKey)
+        && data.monthKey == data.date[0:7]
+        && isValidRevenueStream(data.streamId)
+        && data.streamGroup in ['commission', 'sim_sales', 'boutique_profit']
+        && isPositiveAmount(data.amount)
+        && data.reference is string && data.reference.size() <= 240
+        && isValidId(data.createdBy)
+        && data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 120
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExpenditureCategory(data) {
+      return data.keys().hasAll(['companyId', 'name', 'isDefault', 'isActive', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['companyId', 'name', 'isDefault', 'isActive', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.companyId == 'abontula_enterprise'
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 80
+        && data.isDefault is bool
+        && data.isActive is bool
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExpenditureEntry(data) {
+      return data.keys().hasAll(['companyId', 'date', 'monthKey', 'categoryId', 'categoryName', 'description', 'amount', 'paymentSource', 'notes', 'createdBy', 'createdByName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['companyId', 'date', 'monthKey', 'categoryId', 'categoryName', 'description', 'amount', 'paymentSource', 'notes', 'createdBy', 'createdByName', 'createdAt', 'updatedAt'])
+        && data.companyId == 'abontula_enterprise'
+        && isValidDateStr(data.date)
+        && isValidMonthKey(data.monthKey)
+        && data.monthKey == data.date[0:7]
+        && isValidId(data.categoryId)
+        && data.categoryName is string && data.categoryName.size() >= 2 && data.categoryName.size() <= 80
+        && data.description is string && data.description.size() >= 2 && data.description.size() <= 200
+        && isPositiveAmount(data.amount)
+        && data.paymentSource in ['allocated_cash', 'bank_transfer', 'momo_wallet', 'other']
+        && data.notes is string && data.notes.size() <= 240
+        && isValidId(data.createdBy)
+        && data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 120
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSimCostEntry(data) {
+      return data.keys().hasAll(['companyId', 'date', 'monthKey', 'amount', 'notes', 'createdBy', 'createdByName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['companyId', 'date', 'monthKey', 'quantity', 'amount', 'notes', 'createdBy', 'createdByName', 'createdAt', 'updatedAt'])
+        && data.companyId == 'abontula_enterprise'
+        && isValidDateStr(data.date)
+        && isValidMonthKey(data.monthKey)
+        && data.monthKey == data.date[0:7]
+        && (!('quantity' in data) || data.quantity == null || (data.quantity is int && data.quantity >= 0 && data.quantity <= 10000000))
+        && isPositiveAmount(data.amount)
+        && data.notes is string && data.notes.size() <= 240
+        && isValidId(data.createdBy)
+        && data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 120
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCashAllocationEntry(data) {
+      return data.keys().hasAll(['companyId', 'date', 'monthKey', 'amount', 'sourcePerson', 'purpose', 'reference', 'createdBy', 'createdByName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['companyId', 'date', 'monthKey', 'amount', 'sourcePerson', 'purpose', 'reference', 'createdBy', 'createdByName', 'createdAt', 'updatedAt'])
+        && data.companyId == 'abontula_enterprise'
+        && isValidDateStr(data.date)
+        && isValidMonthKey(data.monthKey)
+        && data.monthKey == data.date[0:7]
+        && isPositiveAmount(data.amount)
+        && data.sourcePerson is string && data.sourcePerson.size() >= 2 && data.sourcePerson.size() <= 120
+        && data.purpose is string && data.purpose.size() >= 2 && data.purpose.size() <= 200
+        && data.reference is string && data.reference.size() <= 240
+        && isValidId(data.createdBy)
+        && data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 120
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMonthlyBudget(data) {
+      return data.keys().hasAll(['companyId', 'monthKey', 'status', 'streamTargets', 'simCostTarget', 'categoryTargets', 'sourceHistoryMonths', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['companyId', 'monthKey', 'status', 'streamTargets', 'simCostTarget', 'categoryTargets', 'sourceHistoryMonths', 'createdBy', 'approvedBy', 'approvedByName', 'createdAt', 'updatedAt'])
+        && data.companyId == 'abontula_enterprise'
+        && isValidMonthKey(data.monthKey)
+        && data.status in ['draft', 'approved']
+        && data.streamTargets is map && data.streamTargets.size() <= 20
+        && isNonNegativeAmount(data.simCostTarget)
+        && data.categoryTargets is map && data.categoryTargets.size() <= 60
+        && data.sourceHistoryMonths is list && data.sourceHistoryMonths.size() <= 3
+        && (data.sourceHistoryMonths.size() == 0 || (data.sourceHistoryMonths[0] is string && data.sourceHistoryMonths[0].size() == 7))
+        && isValidId(data.createdBy)
+        && (!('approvedBy' in data) || data.approvedBy == null || isValidId(data.approvedBy))
+        && (!('approvedByName' in data) || data.approvedByName == null || (data.approvedByName is string && data.approvedByName.size() <= 120))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCompanySettings(data) {
+      return data.keys().hasAll(['companyId', 'initialCashOpeningBalance', 'initialCashStartMonth', 'categoriesInitialized', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['companyId', 'initialCashOpeningBalance', 'initialCashStartMonth', 'categoriesInitialized', 'updatedBy', 'updatedAt'])
+        && data.companyId == 'abontula_enterprise'
+        && isAnyNumber(data.initialCashOpeningBalance)
+        && isValidMonthKey(data.initialCashStartMonth)
+        && data.categoriesInitialized is bool
+        && isValidId(data.updatedBy)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['companyId', 'actorUid', 'actorName', 'actorRole', 'action', 'entityType', 'entityId', 'summary', 'timestamp'])
+        && data.keys().hasOnly(['companyId', 'actorUid', 'actorName', 'actorRole', 'action', 'entityType', 'entityId', 'summary', 'timestamp'])
+        && data.companyId == 'abontula_enterprise'
+        && isValidId(data.actorUid)
+        && data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 120
+        && data.actorRole in ['general_manager', 'accountant']
+        && data.action in ['create', 'update', 'delete', 'approve_budget', 'role_change', 'settings_update']
+        && data.entityType in ['revenue', 'expenditure', 'category', 'sim_cost', 'cash_allocation', 'budget', 'settings', 'team_access']
+        && isValidId(data.entityId)
+        && data.summary is string && data.summary.size() >= 2 && data.summary.size() <= 360
+        && data.timestamp is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isGeneralManager());
+      allow list: if isGeneralManager() && resource.data.active is bool;
+      allow create: if isValidId(userId)
+        && isSignedIn()
+        && isValidUserProfile(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          // One-time atomic bootstrap for default Admin (Mustapha)
+          (
+            isOwner(userId)
+            && request.auth.token.email == 'mustapha@abontula.local'
+            && incoming().email == 'mustapha@abontula.local'
+            && incoming().username.lower() == 'mustapha'
+            && incoming().role == 'general_manager'
+            && incoming().active == true
+            && !exists(/databases/$(database)/documents/settings/bootstrap)
+            && existsAfter(/databases/$(database)/documents/settings/bootstrap)
+          )
+          // Or provisioned inside the app by an active General Manager
+          || isGeneralManager()
+        );
+      allow update: if isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().username == existing().username
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isGeneralManager()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'active', 'updatedAt'])
+          )
+          || (
+            isOwner(userId)
+            && incoming().role == existing().role
+            && incoming().active == existing().active
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(userId) && isGeneralManager() && userId != request.auth.uid;
+    }
+
+    match /revenues/{revenueId} {
+      allow get: if isValidId(revenueId) && isAuthorizedMember() && (resource == null || existing().companyId == 'abontula_enterprise');
+      allow list: if isAuthorizedMember() && resource.data.companyId == 'abontula_enterprise';
+      allow create: if isValidId(revenueId)
+        && isAuthorizedMember()
+        && isValidRevenueEntry(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(revenueId)
+        && isAuthorizedMember()
+        && isValidRevenueEntry(incoming())
+        && incoming().companyId == existing().companyId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdByName == existing().createdByName
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['date', 'monthKey', 'streamId', 'streamGroup', 'amount', 'reference', 'updatedAt']);
+      allow delete: if isValidId(revenueId)
+        && (isGeneralManager() || (isAccountant() && existing().createdBy == request.auth.uid));
+    }
+
+    match /expenditure_categories/{categoryId} {
+      allow get: if isValidId(categoryId) && isAuthorizedMember() && (resource == null || existing().companyId == 'abontula_enterprise');
+      allow list: if isAuthorizedMember() && resource.data.companyId == 'abontula_enterprise';
+      allow create: if isValidId(categoryId)
+        && isAuthorizedMember()
+        && isValidExpenditureCategory(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(categoryId)
+        && isAuthorizedMember()
+        && isValidExpenditureCategory(incoming())
+        && incoming().companyId == existing().companyId
+        && incoming().isDefault == existing().isDefault
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'isActive', 'updatedAt']);
+      allow delete: if isValidId(categoryId) && isGeneralManager();
+    }
+
+    match /expenditures/{expenditureId} {
+      allow get: if isValidId(expenditureId) && isAuthorizedMember() && (resource == null || existing().companyId == 'abontula_enterprise');
+      allow list: if isAuthorizedMember() && resource.data.companyId == 'abontula_enterprise';
+      allow create: if isValidId(expenditureId)
+        && isAuthorizedMember()
+        && isValidExpenditureEntry(incoming())
+        && exists(/databases/$(database)/documents/expenditure_categories/$(incoming().categoryId))
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(expenditureId)
+        && isAuthorizedMember()
+        && isValidExpenditureEntry(incoming())
+        && exists(/databases/$(database)/documents/expenditure_categories/$(incoming().categoryId))
+        && incoming().companyId == existing().companyId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdByName == existing().createdByName
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['date', 'monthKey', 'categoryId', 'categoryName', 'description', 'amount', 'paymentSource', 'notes', 'updatedAt']);
+      allow delete: if isValidId(expenditureId)
+        && (isGeneralManager() || (isAccountant() && existing().createdBy == request.auth.uid));
+    }
+
+    match /sim_costs/{simCostId} {
+      allow get: if isValidId(simCostId) && isAuthorizedMember() && (resource == null || existing().companyId == 'abontula_enterprise');
+      allow list: if isAuthorizedMember() && resource.data.companyId == 'abontula_enterprise';
+      allow create: if isValidId(simCostId)
+        && isAuthorizedMember()
+        && isValidSimCostEntry(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(simCostId)
+        && isAuthorizedMember()
+        && isValidSimCostEntry(incoming())
+        && incoming().companyId == existing().companyId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdByName == existing().createdByName
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['date', 'monthKey', 'quantity', 'amount', 'notes', 'updatedAt']);
+      allow delete: if isValidId(simCostId)
+        && (isGeneralManager() || (isAccountant() && existing().createdBy == request.auth.uid));
+    }
+
+    match /cash_allocations/{allocationId} {
+      allow get: if isValidId(allocationId) && isAuthorizedMember() && (resource == null || existing().companyId == 'abontula_enterprise');
+      allow list: if isAuthorizedMember() && resource.data.companyId == 'abontula_enterprise';
+      allow create: if isValidId(allocationId)
+        && isAuthorizedMember()
+        && isValidCashAllocationEntry(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(allocationId)
+        && isAuthorizedMember()
+        && isValidCashAllocationEntry(incoming())
+        && incoming().companyId == existing().companyId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdByName == existing().createdByName
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['date', 'monthKey', 'amount', 'sourcePerson', 'purpose', 'reference', 'updatedAt']);
+      allow delete: if isValidId(allocationId)
+        && (isGeneralManager() || (isAccountant() && existing().createdBy == request.auth.uid));
+    }
+
+    match /budgets/{monthKey} {
+      allow get: if isValidMonthKey(monthKey) && isAuthorizedMember() && (resource == null || existing().companyId == 'abontula_enterprise');
+      allow list: if isAuthorizedMember() && resource.data.companyId == 'abontula_enterprise';
+      allow create: if isValidMonthKey(monthKey)
+        && isValidMonthlyBudget(incoming())
+        && incoming().monthKey == monthKey
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isGeneralManager()
+          || (isAccountant() && incoming().status == 'draft')
+        );
+      allow update: if isValidMonthKey(monthKey)
+        && isValidMonthlyBudget(incoming())
+        && incoming().companyId == existing().companyId
+        && incoming().monthKey == existing().monthKey
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isGeneralManager()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'streamTargets', 'simCostTarget', 'categoryTargets', 'sourceHistoryMonths', 'approvedBy', 'approvedByName', 'updatedAt'])
+          )
+          || (
+            isAccountant()
+            && existing().status == 'draft'
+            && incoming().status == 'draft'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['streamTargets', 'simCostTarget', 'categoryTargets', 'sourceHistoryMonths', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidMonthKey(monthKey) && isGeneralManager();
+    }
+
+    match /settings/{settingId} {
+      allow get: if (
+        (settingId == 'company' && isAuthorizedMember() && (resource == null || existing().companyId == 'abontula_enterprise'))
+        || (settingId == 'bootstrap' && isAuthorizedMember())
+      );
+      allow list: if false;
+      allow create: if (
+        (
+          settingId == 'bootstrap'
+          && isSignedIn()
+          && request.auth.token.email == 'mustapha@abontula.local'
+          && !exists(/databases/$(database)/documents/settings/bootstrap)
+          && isValidBootstrapLock(incoming())
+          && incoming().adminUid == request.auth.uid
+          && incoming().createdAt == request.time
+        )
+        || (
+          settingId == 'company'
+          && isAuthorizedMember()
+          && isValidCompanySettings(incoming())
+          && incoming().updatedBy == request.auth.uid
+          && incoming().updatedAt == request.time
+          && (isGeneralManager() || incoming().initialCashOpeningBalance == 0)
+        )
+      );
+      allow update: if settingId == 'company'
+        && isValidCompanySettings(incoming())
+        && incoming().companyId == existing().companyId
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isGeneralManager()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['initialCashOpeningBalance', 'initialCashStartMonth', 'categoriesInitialized', 'updatedBy', 'updatedAt'])
+          )
+          || (
+            isAccountant()
+            && incoming().initialCashOpeningBalance == existing().initialCashOpeningBalance
+            && incoming().initialCashStartMonth == existing().initialCashStartMonth
+            && incoming().diff(existing()).affectedKeys().hasOnly(['categoriesInitialized', 'updatedBy', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /audit_logs/{logId} {
+      allow get: if isValidId(logId) && isAuthorizedMember() && (resource == null || existing().companyId == 'abontula_enterprise');
+      allow list: if isAuthorizedMember() && resource.data.companyId == 'abontula_enterprise';
+      allow create: if isValidId(logId)
+        && isAuthorizedMember()
+        && isValidAuditLog(incoming())
+        && incoming().actorUid == request.auth.uid
+        && incoming().timestamp == request.time;
+      allow update: if false;
+      allow delete: if false;
+    }
+  }
+}

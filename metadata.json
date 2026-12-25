@@ -1,0 +1,8 @@
+{
+  "name": "Abontula Enterprise Financial Management System (AEFMS)",
+  "description": "Financial management system for Abontula Enterprise tracking monthly revenue streams, operating expenditure, SIM cost of sales, automatic Profit & Loss statements, 3-month rolling budgets and forecasts, and Cash Allocation control in Ghana Cedis (GHS).",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

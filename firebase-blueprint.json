@@ -1,0 +1,538 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authorized team member profile with username, role-based access control, and active status.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60,
+          "pattern": "^[a-zA-Z0-9._\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["general_manager", "accountant"]
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "username", "email", "displayName", "role", "active", "createdAt", "updatedAt"]
+    },
+    "BootstrapLock": {
+      "title": "BootstrapLock",
+      "description": "One-time lock recording the initial General Manager account creation.",
+      "type": "object",
+      "properties": {
+        "companyId": {
+          "type": "string",
+          "enum": ["abontula_enterprise"]
+        },
+        "adminUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "locked": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["companyId", "adminUid", "locked", "createdAt"]
+    },
+    "RevenueEntry": {
+      "title": "RevenueEntry",
+      "description": "Manual revenue record under one of the 16 predefined Abontula Enterprise revenue streams.",
+      "type": "object",
+      "properties": {
+        "companyId": {
+          "type": "string",
+          "enum": ["abontula_enterprise"]
+        },
+        "date": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "minLength": 10,
+          "maxLength": 10
+        },
+        "monthKey": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}$",
+          "minLength": 7,
+          "maxLength": 7
+        },
+        "streamId": {
+          "type": "string",
+          "enum": [
+            "mtn_teller_daily_commissions",
+            "mtn_momo_cash_in_commissions",
+            "mtn_momo_cash_out_commissions",
+            "telecel_super_agent_commissions",
+            "telecel_agent_commissions",
+            "telecel_teller_daily_commissions",
+            "airtime_commissions",
+            "ghana_pay_commissions",
+            "fidelity_commissions",
+            "access_commissions",
+            "absa_commissions",
+            "ecobank_commissions",
+            "sim_registration_commissions",
+            "sim_replacement_commissions",
+            "sim_sales_revenue",
+            "boutique_sales_profit"
+          ]
+        },
+        "streamGroup": {
+          "type": "string",
+          "enum": ["commission", "sim_sales", "boutique_profit"]
+        },
+        "amount": {
+          "type": "number"
+        },
+        "reference": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdByName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["companyId", "date", "monthKey", "streamId", "streamGroup", "amount", "reference", "createdBy", "createdByName", "createdAt", "updatedAt"]
+    },
+    "ExpenditureCategory": {
+      "title": "ExpenditureCategory",
+      "description": "Operating expenditure category managed by authorized finance staff.",
+      "type": "object",
+      "properties": {
+        "companyId": {
+          "type": "string",
+          "enum": ["abontula_enterprise"]
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "isDefault": {
+          "type": "boolean"
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["companyId", "name", "isDefault", "isActive", "createdBy", "createdAt", "updatedAt"]
+    },
+    "ExpenditureEntry": {
+      "title": "ExpenditureEntry",
+      "description": "Operating expenditure record linked to an expenditure category and payment source.",
+      "type": "object",
+      "properties": {
+        "companyId": {
+          "type": "string",
+          "enum": ["abontula_enterprise"]
+        },
+        "date": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "minLength": 10,
+          "maxLength": 10
+        },
+        "monthKey": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}$",
+          "minLength": 7,
+          "maxLength": 7
+        },
+        "categoryId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "categoryName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "description": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 200
+        },
+        "amount": {
+          "type": "number"
+        },
+        "paymentSource": {
+          "type": "string",
+          "enum": ["allocated_cash", "bank_transfer", "momo_wallet", "other"]
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdByName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["companyId", "date", "monthKey", "categoryId", "categoryName", "description", "amount", "paymentSource", "notes", "createdBy", "createdByName", "createdAt", "updatedAt"]
+    },
+    "SimCostEntry": {
+      "title": "SimCostEntry",
+      "description": "Cost of SIM cards sold entry, deducted from SIM Sales Revenue in Profit and Loss.",
+      "type": "object",
+      "properties": {
+        "companyId": {
+          "type": "string",
+          "enum": ["abontula_enterprise"]
+        },
+        "date": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "minLength": 10,
+          "maxLength": 10
+        },
+        "monthKey": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}$",
+          "minLength": 7,
+          "maxLength": 7
+        },
+        "quantity": {
+          "type": "integer"
+        },
+        "amount": {
+          "type": "number"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdByName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["companyId", "date", "monthKey", "amount", "notes", "createdBy", "createdByName", "createdAt", "updatedAt"]
+    },
+    "CashAllocationEntry": {
+      "title": "CashAllocationEntry",
+      "description": "Funding allocation received for company spending, excluded from P&L revenue.",
+      "type": "object",
+      "properties": {
+        "companyId": {
+          "type": "string",
+          "enum": ["abontula_enterprise"]
+        },
+        "date": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "minLength": 10,
+          "maxLength": 10
+        },
+        "monthKey": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}$",
+          "minLength": 7,
+          "maxLength": 7
+        },
+        "amount": {
+          "type": "number"
+        },
+        "sourcePerson": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "purpose": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 200
+        },
+        "reference": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdByName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["companyId", "date", "monthKey", "amount", "sourcePerson", "purpose", "reference", "createdBy", "createdByName", "createdAt", "updatedAt"]
+    },
+    "MonthlyBudget": {
+      "title": "MonthlyBudget",
+      "description": "Monthly budget draft or General Manager approved budget generated from 3-month historical averages.",
+      "type": "object",
+      "properties": {
+        "companyId": {
+          "type": "string",
+          "enum": ["abontula_enterprise"]
+        },
+        "monthKey": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}$",
+          "minLength": 7,
+          "maxLength": 7
+        },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "approved"]
+        },
+        "streamTargets": {
+          "type": "object"
+        },
+        "simCostTarget": {
+          "type": "number"
+        },
+        "categoryTargets": {
+          "type": "object"
+        },
+        "sourceHistoryMonths": {
+          "type": "array"
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "approvedBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "approvedByName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["companyId", "monthKey", "status", "streamTargets", "simCostTarget", "categoryTargets", "sourceHistoryMonths", "createdBy", "createdAt", "updatedAt"]
+    },
+    "CompanySettings": {
+      "title": "CompanySettings",
+      "description": "Global company accounting configuration including initial cash allocation opening balance.",
+      "type": "object",
+      "properties": {
+        "companyId": {
+          "type": "string",
+          "enum": ["abontula_enterprise"]
+        },
+        "initialCashOpeningBalance": {
+          "type": "number"
+        },
+        "initialCashStartMonth": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}$",
+          "minLength": 7,
+          "maxLength": 7
+        },
+        "categoriesInitialized": {
+          "type": "boolean"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["companyId", "initialCashOpeningBalance", "initialCashStartMonth", "categoriesInitialized", "updatedBy", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable financial audit log recording creation, modification, deletion, and approvals.",
+      "type": "object",
+      "properties": {
+        "companyId": {
+          "type": "string",
+          "enum": ["abontula_enterprise"]
+        },
+        "actorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "actorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "actorRole": {
+          "type": "string",
+          "enum": ["general_manager", "accountant"]
+        },
+        "action": {
+          "type": "string",
+          "enum": ["create", "update", "delete", "approve_budget", "role_change", "settings_update"]
+        },
+        "entityType": {
+          "type": "string",
+          "enum": ["revenue", "expenditure", "category", "sim_cost", "cash_allocation", "budget", "settings", "team_access"]
+        },
+        "entityId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 360
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["companyId", "actorUid", "actorName", "actorRole", "action", "entityType", "entityId", "summary", "timestamp"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Authorized user profile documents indexed by Firebase Auth UID."
+    },
+    "/revenues/{revenueId}": {
+      "schema": { "$ref": "#/entities/RevenueEntry" },
+      "description": "All manual revenue entries across the 16 Abontula Enterprise streams."
+    },
+    "/expenditure_categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/ExpenditureCategory" },
+      "description": "Standard and custom operating expenditure categories."
+    },
+    "/expenditures/{expenditureId}": {
+      "schema": { "$ref": "#/entities/ExpenditureEntry" },
+      "description": "All manual operating expenditure entries."
+    },
+    "/sim_costs/{simCostId}": {
+      "schema": { "$ref": "#/entities/SimCostEntry" },
+      "description": "Manual cost of SIM cards sold records."
+    },
+    "/cash_allocations/{allocationId}": {
+      "schema": { "$ref": "#/entities/CashAllocationEntry" },
+      "description": "Cash funds received/allocated for company spending."
+    },
+    "/budgets/{monthKey}": {
+      "schema": { "$ref": "#/entities/MonthlyBudget" },
+      "description": "Monthly proposed and approved budgets keyed by YYYY-MM."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/CompanySettings" },
+      "description": "Global company configuration (company) and one-time admin bootstrap lock (bootstrap)."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable audit trail of all financial and governance events."
+    }
+  }
+}
